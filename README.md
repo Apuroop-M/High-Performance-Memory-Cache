@@ -1,14 +1,23 @@
 High-Performance In-Memory Cache (LRU)
 A low-latency, thread-safe key-value cache engineered in Java from first principles. Built without high-level external caching libraries to demonstrate core proficiency in custom data structure design, dynamic memory management, and algorithmic optimization.
 Key Technical Highlights
+
 Constant Time Performance: Engineered custom data structures to guarantee O(1) time complexity for insertions, lookups, and evictions.
+
 Zero Third-Party Dependencies: Designed a custom Doubly Linked List coupled with java.util.HashMap to manage cache state and eviction ordering down to the reference level.
+
 Edge-Case Resilience: Handled key collisions, zero/null values, capacity bounds, and immediate cache hit re-ordering.
+
+
 Architecture & System Design
+
 To prevent O(N) linear scans during eviction, the system decouples lookup from sequence tracking:
 HashMap<K, Node>: Delivers O(1) direct reference access to internal node pointers.
+
 Custom Doubly Linked List: Tracks eviction priority in O(1) time.
+
 Head / MRU (Most Recently Used): Receives newly inserted or recently accessed nodes.
+
 Tail / LRU (Least Recently Used): Points directly to the eviction candidate when capacity is reached.
 
 [ Head (MRU) ] <---> [ Node A ] <---> [ Node B ] <---> [ Tail (LRU) ]
