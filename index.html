@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MemoFlow — High-Performance LRU Cache Visualizer</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --bg-elevated: #111827;
+    --bg-card: #151e2e;
+    --bg-card-hover: #1c283d;
+    --border: #243044;
+    --border-strong: #334155;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #6366f1;
+    --accent-soft: rgba(99, 102, 241, 0.16);
+    --emerald: #10b981;
+    --emerald-soft: rgba(16, 185, 129, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.14);
+    --rose: #f43f5e;
+    --rose-soft: rgba(244, 63, 94, 0.14);
+    --cyan: #06b6d4;
+    --cyan-soft: rgba(6, 182, 212, 0.14);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --radius: 14px;
+    --radius-sm: 9px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  [data-theme="light"] {
+    --bg: #f8fafc;
+    --bg-elevated: #ffffff;
+    --bg-card: #ffffff;
+    --bg-card-hover: #f1f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --accent: #4f46e5;
+    --accent-soft: rgba(79, 70, 229, 0.1);
+    --emerald: #059669;
+    --emerald-soft: rgba(5, 150, 105, 0.1);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.1);
+    --rose: #e11d48;
+    --rose-soft: rgba(225, 29, 72, 0.1);
+    --cyan: #0891b2;
+    --cyan-soft: rgba(8, 145, 178, 0.1);
+    --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px 20px 48px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--cyan));
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .brand h1 {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .brand p {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Buttons */
+  button, .btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 13px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button:hover { background: var(--bg-card-hover); border-color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
+  .btn-emerald {
+    background: var(--emerald-soft);
+    color: var(--emerald);
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+  .btn-rose {
+    background: var(--rose-soft);
+    color: var(--rose);
+    border-color: rgba(244, 63, 94, 0.35);
+  }
+  .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .kpi-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .kpi-value {
+    font-size: 24px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    margin-top: 4px;
+    letter-spacing: -0.02em;
+  }
+  .kpi-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+  .progress-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--emerald), var(--cyan));
+    transition: width 0.25s ease;
+  }
+
+  /* Main Layout */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card + .card { margin-top: 16px; }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pill {
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    color: var(--text-muted);
+    background: var(--bg-card);
+  }
+  .pill-emerald { color: var(--emerald); background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.35); }
+  .pill-accent { color: var(--accent); background: var(--accent-soft); border-color: rgba(99, 102, 241, 0.35); }
+  .pill-amber { color: var(--amber); background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.35); }
+  .pill-rose { color: var(--rose); background: var(--rose-soft); border-color: rgba(244, 63, 94, 0.35); }
+
+  /* Controls */
+  .control-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto auto auto;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  input[type="text"] {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-bottom: 12px;
+    font-size: 12px;
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  input[type="range"] {
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .preset-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  /* Doubly Linked List Visualizer */
+  .dll-stage {
+    padding: 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow-x: auto;
+  }
+  .dll-track {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 112px;
+    padding: 6px 2px;
+  }
+  .sentinel {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--border-strong);
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--bg-elevated);
+    min-width: 78px;
+  }
+  .sentinel strong { display: block; font-size: 11px; color: var(--text); margin-bottom: 2px; }
+  .node-card {
+    flex-shrink: 0;
+    min-width: 126px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: var(--bg-elevated);
+    border: 2px solid var(--border-strong);
+    transition: all 0.25s ease;
+    cursor: pointer;
+    position: relative;
+  }
+  .node-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .node-card.is-mru { border-color: var(--emerald); box-shadow: 0 0 0 3px var(--emerald-soft); }
+  .node-card.is-lru { border-color: var(--amber); }
+  .node-card.is-hit { animation: pulseHit 0.55s ease; }
+  .node-card.is-new { animation: pulseNew 0.55s ease; }
+  @keyframes pulseHit {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+    100% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+  }
+  @keyframes pulseNew {
+    0% { transform: scale(0.92); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
+    100% { transform: scale(1); box-shadow: 0 0 0 12px rgba(99, 102, 241, 0); }
+  }
+  .node-tag {
+    font-size: 10px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .node-key {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .node-val {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 112px;
+    margin-top: 2px;
+  }
+  .node-ptrs {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    display: flex;
+    justify-content: space-between;
+  }
+  .arrow {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  /* Inspector Tabs */
+  .tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .tab {
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+  }
+  .tab.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: rgba(99, 102, 241, 0.35);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* HashMap Table */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-family: var(--font-mono);
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr.row-highlight { background: var(--emerald-soft); }
+
+  /* Complexity Grid */
+  .complexity-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .cx-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  .cx-box code {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--emerald);
+    background: var(--emerald-soft);
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+
+  /* Log */
+  .log-list {
+    max-height: 290px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .log-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 8px 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+  }
+  .log-badge {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 5px;
+    min-width: 52px;
+    text-align: center;
+  }
+  .badge-hit { background: var(--emerald-soft); color: var(--emerald); }
+  .badge-miss { background: var(--amber-soft); color: var(--amber); }
+  .badge-put { background: var(--accent-soft); color: var(--accent); }
+  .badge-evict { background: var(--rose-soft); color: var(--rose); }
+  .badge-lock { background: var(--cyan-soft); color: var(--cyan); }
+  .log-msg { color: var(--text); flex: 1; }
+  .log-time { color: var(--text-dim); font-family: var(--font-mono); font-size: 10px; white-space: nowrap; }
+
+  /* Code Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.72);
+    display: none;
+    place-items: center;
+    padding: 18px;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: grid; }
+  .modal {
+    width: min(820px, 100%);
+    max-height: 86vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .modal-body {
+    overflow: auto;
+    padding: 16px 18px;
+  }
+  pre {
+    background: #070a10;
+    color: #e2e8f0;
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    overflow-x: auto;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--accent);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.2s ease;
+    pointer-events: none;
+    z-index: 60;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .empty-state {
+    color: var(--text-dim);
+    font-size: 13px;
+    padding: 20px;
+    text-align: center;
+    width: 100%;
+  }
+
+  @media (max-width: 980px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .control-row { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) {
+    .kpi-grid { grid-template-columns: 1fr; }
+    .control-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">O(1)</div>
+      <div>
+        <h1>MemoFlow &mdash; High-Performance LRU Cache</h1>
+        <p>Under the Hood: Live Data Structures &middot; HashMap + Doubly Linked List + Thread-Safe Locks</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="lockBadge" class="pill pill-emerald">Thread-Safe: ON</span>
+      <button id="btnJavaCode" type="button">Java Source</button>
+      <button id="btnReset" type="button">Reset Demo</button>
+      <button id="btnTheme" type="button">Light Mode</button>
+    </div>
+  </header>
+
+  <!-- KPI Strip -->
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Cache Hit Ratio</div>
+      <div class="kpi-value" id="kpiHitRate">0.0%</div>
+      <div class="progress-track"><div class="progress-fill" id="hitBar" style="width:0%"></div></div>
+      <div class="kpi-sub" id="kpiHitSplit">0 hits &middot; 0 misses</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Capacity Usage</div>
+      <div class="kpi-value" id="kpiCapacity">0 / 4</div>
+      <div class="progress-track"><div class="progress-fill" id="capBar" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--cyan))"></div></div>
+      <div class="kpi-sub" id="kpiEvictions">0 evictions triggered</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Total Operations</div>
+      <div class="kpi-value" id="kpiOps">0</div>
+      <div class="kpi-sub" id="kpiOpsDetail">0 get() &middot; 0 put()</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Lookup Latency Model</div>
+      <div class="kpi-value" id="kpiLatency">1 step</div>
+      <div class="kpi-sub">vs. O(n) linear scan fallback</div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <div class="main-grid">
+    <!-- Left Column: Controls & Doubly Linked List -->
+    <div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Cache Operations Console</div>
+          <span class="pill pill-accent">LRU Eviction Policy</span>
+        </div>
+
+        <div class="control-row">
+          <input id="inputKey" type="text" placeholder="Key (e.g. user:42)" maxlength="24" />
+          <input id="inputVal" type="text" placeholder="Value (for put)" maxlength="36" />
+          <button id="btnPut" class="btn-primary" type="button">put(k, v)</button>
+          <button id="btnGet" class="btn-emerald" type="button">get(k)</button>
+          <button id="btnDelete" class="btn-rose" type="button">remove(k)</button>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-wrap">
+            <label for="capacitySlider"><strong>Capacity:</strong> <span id="capacityLabel">4</span> slots</label>
+            <input id="capacitySlider" type="range" min="2" max="8" value="4" />
+          </div>
+          <div class="slider-wrap">
+            <label><input id="syncToggle" type="checkbox" checked /> Synchronized Read/Write Lock</label>
+          </div>
+        </div>
+
+        <div class="preset-row">
+          <span>Workloads:</span>
+          <button id="presetHot" class="btn-sm" type="button">Hot-Key Traffic</button>
+          <button id="presetScan" class="btn-sm" type="button">Eviction Thrash</button>
+          <button id="presetThreads" class="btn-sm" type="button">Simulate 4 Threads</button>
+          <button id="btnClear" class="btn-sm" type="button">Clear Cache</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Doubly Linked List &mdash; Recency Order</div>
+          <span class="pill">HEAD (MRU) &rlarr; &hellip; &rlarr; TAIL (LRU)</span>
+        </div>
+        <div class="dll-stage">
+          <div class="dll-track" id="dllTrack"></div>
+        </div>
+        <p style="font-size:12px;color:var(--text-dim);margin-top:10px;">
+          Click any cached node to run <code style="font-family:var(--font-mono)">get(key)</code> and promote it to <strong>MRU (Head)</strong> in O(1) time. The rightmost node before <code>TAIL</code> is evicted first when full.
+        </p>
+
+        <div class="complexity-grid">
+          <div class="cx-box"><span>get(key)</span><code>O(1)</code></div>
+          <div class="cx-box"><span>put(key, val)</span><code>O(1)</code></div>
+          <div class="cx-box"><span>evictLRU()</span><code>O(1)</code></div>
+          <div class="cx-box"><span>Space Complexity</span><code>O(cap)</code></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Under the Hood Inspector -->
+    <div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Under the Hood: Live Inspector</div>
+          <span class="pill pill-emerald" id="activeCountPill">0 keys</span>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="hashmap" type="button">HashMap Index</button>
+          <button class="tab" data-tab="log" type="button">Eviction &amp; Ops Log</button>
+        </div>
+
+        <div id="tab-hashmap" class="tab-panel active">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Value</th>
+                  <th>Node Addr</th>
+                  <th>Order</th>
+                </tr>
+              </thead>
+              <tbody id="hashMapBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tab-log" class="tab-panel">
+          <div class="log-list" id="logList"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Latest Event Trace</div>
+          <span class="pill" id="lastStatusPill">READY</span>
+        </div>
+        <div id="traceSummary" style="font-size:13px;color:var(--text-muted);line-height:1.55;">
+          Pre-loaded with 4 sample high-frequency query entries. Try <code>get("cfg:theme")</code> or <code>put("session:99", "active")</code> to watch the HashMap pointer lookup and O(1) eviction happen live.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Java Reference Modal -->
+<div class="modal-backdrop" id="javaModal">
+  <div class="modal">
+    <div class="card-header" style="padding:14px 18px;border-bottom:1px solid var(--border);margin:0;">
+      <div class="card-title">Reference Java Implementation &mdash; <code>LRUCache.java</code></div>
+      <button id="btnCloseModal" class="btn-sm" type="button">Close</button>
+    </div>
+    <div class="modal-body">
+      <pre id="javaCodeBlock"></pre>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  class CacheNode {
+    constructor(key, value, addr) {
+      this.key = key;
+      this.value = value;
+      this.addr = addr;
+      this.prev = null;
+      this.next = null;
+    }
+  }
+
+  class LRUCache {
+    constructor(capacity) {
+      this.capacity = capacity;
+      this.map = new Map();
+      this.head = new CacheNode('__HEAD__', null, '0x0000');
+      this.tail = new CacheNode('__TAIL__', null, '0xFFFF');
+      this.head.next = this.tail;
+      this.tail.prev = this.head;
+      this.addrCounter = 0x1040;
+      this.hits = 0;
+      this.misses = 0;
+      this.evictions = 0;
+      this.puts = 0;
+      this.gets = 0;
+    }
+
+    nextAddr() {
+      const hex = '0x' + this.addrCounter.toString(16).toUpperCase();
+      this.addrCounter += 0x18;
+      return hex;
+    }
+
+    _remove(node) {
+      node.prev.next = node.next;
+      node.next.prev = node.prev;
+    }
+
+    _insertFront(node) {
+      node.next = this.head.next;
+      node.prev = this.head;
+      this.head.next.prev = node;
+      this.head.next = node;
+    }
+
+    get(key) {
+      this.gets++;
+      if (!this.map.has(key)) {
+        this.misses++;
+        return { hit: false, key, value: null };
+      }
+      const node = this.map.get(key);
+      this._remove(node);
+      this._insertFront(node);
+      this.hits++;
+      return { hit: true, key, value: node.value, addr: node.addr };
+    }
+
+    put(key, value) {
+      this.puts++;
+      if (this.map.has(key)) {
+        const node = this.map.get(key);
+        node.value = value;
+        this._remove(node);
+        this._insertFront(node);
+        return { action: 'UPDATE', key, value, addr: node.addr, evicted: null };
+      }
+      let evicted = null;
+      if (this.map.size >= this.capacity) {
+        const lru = this.tail.prev;
+        if (lru !== this.head) {
+          this._remove(lru);
+          this.map.delete(lru.key);
+          this.evictions++;
+          evicted = { key: lru.key, value: lru.value, addr: lru.addr };
+        }
+      }
+      const node = new CacheNode(key, value, this.nextAddr());
+      this._insertFront(node);
+      this.map.set(key, node);
+      return { action: 'INSERT', key, value, addr: node.addr, evicted };
+    }
+
+    remove(key) {
+      if (!this.map.has(key)) return false;
+      const node = this.map.get(key);
+      this._remove(node);
+      this.map.delete(key);
+      return true;
+    }
+
+    setCapacity(newCap) {
+      this.capacity = newCap;
+      const evictedList = [];
+      while (this.map.size > this.capacity) {
+        const lru = this.tail.prev;
+        if (lru === this.head) break;
+        this._remove(lru);
+        this.map.delete(lru.key);
+        this.evictions++;
+        evictedList.push(lru.key);
+      }
+      return evictedList;
+    }
+
+    orderedNodes() {
+      const list = [];
+      let cur = this.head.next;
+      while (cur !== this.tail) {
+        list.push(cur);
+        cur = cur.next;
+      }
+      return list;
+    }
+  }
+
+  let cache = new LRUCache(4);
+  let logs = [];
+  let highlightKey = null;
+  let highlightType = null;
+  let toastTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function nowTime() {
+    return new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function addLog(badge, msg) {
+    logs.unshift({ badge, msg, time: nowTime() });
+    if (logs.length > 40) logs.pop();
+  }
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function seedDemoData() {
+    const cap = Number($('capacitySlider').value);
+    cache = new LRUCache(cap);
+    logs = [];
+    const samples = [
+      ['cfg:theme', 'dark-mode'],
+      ['user:101', 'A. Madari'],
+      ['query:dsa', 'top-10-items'],
+      ['api:stats', 'latency=12ms']
+    ];
+    samples.slice(0, cap).forEach(([k, v]) => cache.put(k, v));
+    addLog('PUT', `Seeded ${Math.min(samples.length, cap)} high-frequency entries into LRU cache.`);
+    highlightKey = null;
+    highlightType = null;
+    $('lastStatusPill').textContent = 'READY';
+    $('lastStatusPill').className = 'pill pill-emerald';
+    $('traceSummary').textContent = 'Cache pre-loaded with sample entries. Click any node or run get()/put() to observe O(1) HashMap lookup and Doubly Linked List promotion.';
+    render();
+  }
+
+  function render() {
+    const nodes = cache.orderedNodes();
+    const totalLookups = cache.hits + cache.misses;
+    const hitRate = totalLookups > 0 ? (cache.hits / totalLookups) * 100 : 0;
+    const capPct = cache.capacity > 0 ? (nodes.length / cache.capacity) * 100 : 0;
+
+    $('kpiHitRate').textContent = hitRate.toFixed(1) + '%';
+    $('hitBar').style.width = hitRate + '%';
+    $('kpiHitSplit').textContent = `${cache.hits} hits · ${cache.misses} misses`;
+    $('kpiCapacity').textContent = `${nodes.length} / ${cache.capacity}`;
+    $('capBar').style.width = capPct + '%';
+    $('kpiEvictions').textContent = `${cache.evictions} eviction${cache.evictions === 1 ? '' : 's'} triggered`;
+    $('kpiOps').textContent = String(cache.gets + cache.puts);
+    $('kpiOpsDetail').textContent = `${cache.gets} get() · ${cache.puts} put()`;
+    $('activeCountPill').textContent = `${nodes.length} key${nodes.length === 1 ? '' : 's'}`;
+
+    const syncOn = $('syncToggle').checked;
+    $('lockBadge').textContent = syncOn ? 'Thread-Safe: ON' : 'Thread-Safe: OFF';
+    $('lockBadge').className = syncOn ? 'pill pill-emerald' : 'pill pill-rose';
+
+    // DLL Track
+    const track = $('dllTrack');
+    track.innerHTML = '';
+
+    const headEl = document.createElement('div');
+    headEl.className = 'sentinel';
+    headEl.innerHTML = '<strong>HEAD</strong>MRU side';
+    track.appendChild(headEl);
+
+    if (nodes.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = 'Cache is empty — insert a key with put(key, value).';
+      track.appendChild(empty);
+    } else {
+      nodes.forEach((node, idx) => {
+        const arrow = document.createElement('div');
+        arrow.className = 'arrow';
+        arrow.textContent = '⇄';
+        track.appendChild(arrow);
+
+        const card = document.createElement('div');
+        const classes = ['node-card'];
+        if (idx === 0) classes.push('is-mru');
+        if (idx === nodes.length - 1) classes.push('is-lru');
+        if (node.key === highlightKey && highlightType === 'hit') classes.push('is-hit');
+        if (node.key === highlightKey && highlightType === 'new') classes.push('is-new');
+        card.className = classes.join(' ');
+
+        const roleLabel = idx === 0 && nodes.length === 1
+          ? 'MRU / LRU'
+          : idx === 0
+            ? 'MRU'
+            : idx === nodes.length - 1
+              ? 'LRU'
+              : `POS #${idx + 1}`;
+
+        card.innerHTML = `
+          <div class="node-tag"><span>${roleLabel}</span><span>${node.addr}</span></div>
+          <div class="node-key">${escapeHtml(node.key)}</div>
+          <div class="node-val" title="${escapeHtml(String(node.value))}">${escapeHtml(String(node.value))}</div>
+          <div class="node-ptrs"><span>prev:${node.prev.addr.slice(-4)}</span><span>next:${node.next.addr.slice(-4)}</span></div>
+        `;
+        card.addEventListener('click', () => handleGet(node.key));
+        track.appendChild(card);
+      });
+    }
+
+    const tailArrow = document.createElement('div');
+    tailArrow.className = 'arrow';
+    tailArrow.textContent = '⇄';
+    track.appendChild(tailArrow);
+
+    const tailEl = document.createElement('div');
+    tailEl.className = 'sentinel';
+    tailEl.innerHTML = '<strong>TAIL</strong>LRU side';
+    track.appendChild(tailEl);
+
+    // HashMap table
+    const tbody = $('hashMapBody');
+    tbody.innerHTML = '';
+    if (nodes.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-dim);text-align:center;padding:16px;">HashMap is empty</td></tr>';
+    } else {
+      nodes.forEach((node, idx) => {
+        const tr = document.createElement('tr');
+        if (node.key === highlightKey) tr.className = 'row-highlight';
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(node.key)}</strong></td>
+          <td>${escapeHtml(String(node.value))}</td>
+          <td>${node.addr}</td>
+          <td>${idx === 0 ? 'MRU (#1)' : idx === nodes.length - 1 ? `LRU (#${idx + 1})` : `#${idx + 1}`}</td>
+        `;
+        tr.style.cursor = 'pointer';
+        tr.addEventListener('click', () => handleGet(node.key));
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Logs
+    const logList = $('logList');
+    logList.innerHTML = '';
+    logs.forEach((entry) => {
+      const badgeClass =
+        entry.badge === 'HIT' ? 'badge-hit' :
+        entry.badge === 'MISS' ? 'badge-miss' :
+        entry.badge === 'EVICT' ? 'badge-evict' :
+        entry.badge === 'LOCK' ? 'badge-lock' : 'badge-put';
+      const item = document.createElement('div');
+      item.className = 'log-item';
+      item.innerHTML = `
+        <span class="log-badge ${badgeClass}">${entry.badge}</span>
+        <span class="log-msg">${escapeHtml(entry.msg)}</span>
+        <span class="log-time">${entry.time}</span>
+      `;
+      logList.appendChild(item);
+    });
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function handleGet(explicitKey) {
+    const key = (explicitKey !== undefined ? explicitKey : $('inputKey').value).trim();
+    if (!key) { showToast('Enter a key to look up.'); return; }
+    const res = cache.get(key);
+    if (res.hit) {
+      highlightKey = key;
+      highlightType = 'hit';
+      addLog('HIT', `get("${key}") → "${res.value}" (O(1) HashMap hit, promoted to HEAD/MRU).`);
+      $('lastStatusPill').textContent = 'CACHE HIT';
+      $('lastStatusPill').className = 'pill pill-emerald';
+      $('traceSummary').textContent = `Cache HIT on "${key}". HashMap jumped straight to ${res.addr} in O(1), unlinked the node, and moved it right after HEAD.`;
+    } else {
+      highlightKey = null;
+      highlightType = null;
+      addLog('MISS', `get("${key}") → null (not found in HashMap).`);
+      $('lastStatusPill').textContent = 'CACHE MISS';
+      $('lastStatusPill').className = 'pill pill-amber';
+      $('traceSummary').textContent = `Cache MISS on "${key}". Key is absent from the HashMap — caller would fetch from backing DB and call put().`;
+    }
+    render();
+  }
+
+  function handlePut() {
+    const key = $('inputKey').value.trim();
+    const val = $('inputVal').value.trim() || 'cached_val';
+    if (!key) { showToast('Enter a key for put().'); return; }
+    const res = cache.put(key, val);
+    highlightKey = key;
+    highlightType = res.action === 'UPDATE' ? 'hit' : 'new';
+    if (res.evicted) {
+      addLog('EVICT', `Capacity full — evicted LRU key "${res.evicted.key}" (${res.evicted.addr}) from TAIL.`);
+    }
+    addLog('PUT', `put("${key}", "${val}") [${res.action}] → placed at HEAD (${res.addr}).`);
+    $('lastStatusPill').textContent = res.evicted ? 'INSERT + EVICT' : res.action;
+    $('lastStatusPill').className = res.evicted ? 'pill pill-rose' : 'pill pill-accent';
+    $('traceSummary').textContent = res.evicted
+      ? `Inserted "${key}" at HEAD and evicted least-recently-used key "${res.evicted.key}" from TAIL in O(1).`
+      : `${res.action === 'UPDATE' ? 'Updated' : 'Inserted'} "${key}" = "${val}" at HEAD (${res.addr}).`;
+    $('inputKey').value = '';
+    $('inputVal').value = '';
+    render();
+  }
+
+  function handleDelete() {
+    const key = $('inputKey').value.trim();
+    if (!key) { showToast('Enter a key to remove.'); return; }
+    const removed = cache.remove(key);
+    if (removed) {
+      addLog('EVICT', `remove("${key}") → deleted from HashMap and unlinked from DLL.`);
+      $('lastStatusPill').textContent = 'REMOVED';
+      $('lastStatusPill').className = 'pill pill-rose';
+      $('traceSummary').textContent = `Removed "${key}" directly in O(1) via HashMap lookup + DLL unlink.`;
+    } else {
+      addLog('MISS', `remove("${key}") → key not found.`);
+    }
+    render();
+  }
+
+  // Event Wiring
+  $('btnPut').addEventListener('click', handlePut);
+  $('btnGet').addEventListener('click', () => handleGet());
+  $('btnDelete').addEventListener('click', handleDelete);
+  $('inputKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') handleGet(); });
+  $('inputVal').addEventListener('keydown', (e) => { if (e.key === 'Enter') handlePut(); });
+
+  $('capacitySlider').addEventListener('input', (e) => {
+    const cap = Number(e.target.value);
+    $('capacityLabel').textContent = String(cap);
+    const evicted = cache.setCapacity(cap);
+    if (evicted.length) addLog('EVICT', `Capacity reduced to ${cap}; evicted: ${evicted.join(', ')}.`);
+    render();
+  });
+
+  $('syncToggle').addEventListener('change', () => {
+    const on = $('syncToggle').checked;
+    addLog('LOCK', on ? 'Enabled synchronized read/write locking.' : 'Disabled lock (simulation warning: concurrent writes may race).');
+    render();
+  });
+
+  $('presetHot').addEventListener('click', () => {
+    ['user:101', 'cfg:theme', 'user:101', 'query:dsa', 'user:101'].forEach((k) => cache.get(k));
+    highlightKey = 'user:101';
+    highlightType = 'hit';
+    addLog('HIT', 'Ran Hot-Key Traffic burst (5 reads) — "user:101" stayed pinned at MRU.');
+    $('lastStatusPill').textContent = 'BURST OK';
+    $('lastStatusPill').className = 'pill pill-emerald';
+    render();
+  });
+
+  $('presetScan').addEventListener('click', () => {
+    ['tmp:a', 'tmp:b', 'tmp:c', 'tmp:d'].forEach((k, i) => cache.put(k, `scan_${i + 1}`));
+    highlightKey = 'tmp:d';
+    highlightType = 'new';
+    addLog('EVICT', 'Ran Eviction Thrash (4 sequential inserts) — older entries flushed from TAIL.');
+    $('lastStatusPill').textContent = 'THRASHED';
+    $('lastStatusPill').className = 'pill pill-rose';
+    render();
+  });
+
+  $('presetThreads').addEventListener('click', () => {
+    const syncOn = $('syncToggle').checked;
+    if (syncOn) {
+      ['T1:read', 'T2:write', 'T3:read', 'T4:write'].forEach((op, idx) => {
+        if (op.endsWith('read')) cache.get('cfg:theme');
+        else cache.put(`tx:${idx + 1}`, `ok@${op.split(':')[0]}`);
+      });
+      addLog('LOCK', '4 concurrent threads serialized safely with ReentrantLock / synchronized block — zero corruption.');
+      showToast('4 threads completed safely (serialized).');
+    } else {
+      addLog('EVICT', 'Simulated 4 concurrent threads WITHOUT lock — risk of torn prev/next pointers!');
+      showToast('Warning: Unsynchronized concurrent access!');
+    }
+    render();
+  });
+
+  $('btnClear').addEventListener('click', () => {
+    cache = new LRUCache(Number($('capacitySlider').value));
+    addLog('EVICT', 'Cleared all cached entries.');
+    highlightKey = null;
+    render();
+  });
+
+  $('btnReset').addEventListener('click', seedDemoData);
+
+  $('btnTheme').addEventListener('click', () => {
+    const html = document.documentElement;
+    const isDark = html.getAttribute('data-theme') === 'dark';
+    html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    $('btnTheme').textContent = isDark ? 'Dark Mode' : 'Light Mode';
+  });
+
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      $(`tab-${btn.dataset.tab}`).classList.add('active');
+    });
+  });
+
+  const javaCode = `import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Thread-safe O(1) LRU Cache using HashMap + Doubly Linked List.
+ * Mirrors MemoFlow interactive visualizer logic.
+ */
+public class LRUCache<K, V> {
+    private static class Node<K, V> {
+        K key;
+        V value;
+        Node<K, V> prev, next;
+        Node(K key, V value) { this.key = key; this.value = value; }
+    }
+
+    private final int capacity;
+    private final Map<K, Node<K, V>> map = new HashMap<>();
+    private final Node<K, V> head = new Node<>(null, null); // MRU sentinel
+    private final Node<K, V> tail = new Node<>(null, null); // LRU sentinel
+
+    public LRUCache(int capacity) {
+        if (capacity <= 0) throw new IllegalArgumentException("Capacity must be > 0");
+        this.capacity = capacity;
+        head.next = tail;
+        tail.prev = head;
+    }
+
+    public synchronized V get(K key) {
+        Node<K, V> node = map.get(key);
+        if (node == null) return null;
+        remove(node);
+        insertFront(node);
+        return node.value;
+    }
+
+    public synchronized void put(K key, V value) {
+        Node<K, V> existing = map.get(key);
+        if (existing != null) {
+            existing.value = value;
+            remove(existing);
+            insertFront(existing);
+            return;
+        }
+        if (map.size() >= capacity) {
+            Node<K, V> lru = tail.prev;
+            remove(lru);
+            map.remove(lru.key);
+        }
+        Node<K, V> fresh = new Node<>(key, value);
+        insertFront(fresh);
+        map.put(key, fresh);
+    }
+
+    private void remove(Node<K, V> n) {
+        n.prev.next = n.next;
+        n.next.prev = n.prev;
+    }
+
+    private void insertFront(Node<K, V> n) {
+        n.next = head.next;
+        n.prev = head;
+        head.next.prev = n;
+        head.next = n;
+    }
+}`;
+  $('javaCodeBlock').textContent = javaCode;
+  $('btnJavaCode').addEventListener('click', () => $('javaModal').classList.add('open'));
+  $('btnCloseModal').addEventListener('click', () => $('javaModal').classList.remove('open'));
+  $('javaModal').addEventListener('click', (e) => {
+    if (e.target === $('javaModal')) $('javaModal').classList.remove('open');
+  });
+
+  seedDemoData();
+})();
+</script>
+</body>
+</html>
